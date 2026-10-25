@@ -498,7 +498,7 @@ function updateActiveStreams() {
         div.innerHTML = `
             <div class="stream-header">
                 <div class="stream-head-left">
-                    ${thumb ? `<img class=\"stream-thumb\" src=\"${thumb}\">` : `<div class=\"stream-thumb placeholder\"></div>`}
+                    ${thumb ? `<img class=\"stream-thumb\" src=\"${escapeHtml(thumb)}\">` : `<div class=\"stream-thumb placeholder\"></div>`}
                     <div class="stream-title">${escapeHtml(title)}</div>
                 </div>
                 <div class="stream-badge">LIVE</div>
