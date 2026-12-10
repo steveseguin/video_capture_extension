@@ -9834,7 +9834,7 @@ function setupPublisherFunctions() {
                 try {
                     if (vdo && typeof vdo.sendData === 'function') {
                         // Do not use WebSocket fallback; we only want DC
-                        vdo.sendData({ bye: true }, { allowFallback: false });
+                        vdo.sendData({ bye: true });
                     }
                 } catch (e) {
                     // swallow
@@ -10380,7 +10380,7 @@ function setupPublisherFunctions() {
 
                 if (!cleanupHandled) {
                     // Send a polite bye to viewers first (no fallback)
-                    try { vdo && vdo.sendData && vdo.sendData({ bye: true }, { allowFallback: false }); } catch (e) {}
+                    try { vdo && vdo.sendData && vdo.sendData({ bye: true }); } catch (e) {}
                     await new Promise(r => setTimeout(r, 50));
                     if (vdo && vdo.disconnect) { await vdo.disconnect(); }
                     if (stream && allowSourceTrackStop !== false) {
@@ -10572,7 +10572,7 @@ try {
             if (!window.vdoPublishers) return;
             for (const id of Object.keys(window.vdoPublishers)) {
                 const { vdo, videoId } = window.vdoPublishers[id] || {};
-                try { vdo && vdo.sendData && vdo.sendData({ bye: true }, { allowFallback: false }); } catch (e) {}
+                try { vdo && vdo.sendData && vdo.sendData({ bye: true }); } catch (e) {}
                 try { chrome && chrome.runtime && chrome.runtime.sendMessage && chrome.runtime.sendMessage({ type: 'publisherEnded', videoId, streamId: id }); } catch (e) {}
             }
         } catch (e) {}

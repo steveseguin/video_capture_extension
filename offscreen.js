@@ -16,13 +16,13 @@ function cleanupCapture() {
     vdoPublisher = null;
     mediaStream = null;
     sourceTabId = null;
-    try { publisher?.sendData?.({ bye: true }, { allowFallback: false }); } catch (e) {}
+    try { publisher?.sendData?.({ bye: true }); } catch (e) {}
     try { publisher?.disconnect(); } catch (e) {}
     stream?.getTracks().forEach(track => track.stop());
 }
 
 function sendCaptureBye() {
-    try { vdoPublisher?.sendData?.({ bye: true }, { allowFallback: false }); } catch (e) {}
+    try { vdoPublisher?.sendData?.({ bye: true }); } catch (e) {}
 }
 window.addEventListener('pagehide', sendCaptureBye);
 window.addEventListener('beforeunload', sendCaptureBye);
