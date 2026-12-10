@@ -9,17 +9,19 @@ function deferred() {
     const promise = new Promise(done => { resolve = done; });
     return { promise, resolve };
 }
-function app() {
+function app({ strictSendData = false, failSend = false } = {}) {
     let listener;
     const captures = [];
     const events = [];
+    const handlers = new Map();
+    const teardown = [];
     const notifications = [];
     let connect = async () => {};
     const context = vm.createContext({ console: { error() {} }, setTimeout, clearTimeout,
-        window: { addEventListener(type) { events.push(type); } },
+        window: { addEventListener(type, callback) { events.push(type); handlers.set(type, callback); } },
         navigator: { mediaDevices: { getUserMedia: async () => {
             const listeners = new Map();
-            const track = { readyState: 'live', stop() { this.readyState = 'ended'; },
+            const track = { readyState: 'live', stop() { teardown.push('stop track'); this.readyState = 'ended'; },
                 addEventListener(type, callback) { listeners.set(type, callback); },
                 removeEventListener(type) { listeners.delete(type); } };
             const stream = { getTracks: () => [track], getAudioTracks: () => [], getVideoTracks: () => [track] };
@@ -28,13 +30,18 @@ function app() {
         } } },
         VDONinja: class {
             addEventListener() {} connect() { return connect(); } async publish() {}
-            sendData() {} disconnect() {}
+            sendData(data, target) {
+                if (strictSendData && target && 'allowFallback' in target) throw new TypeError('Unsupported sendData target option');
+                if (failSend) throw new Error('No open data channel');
+                if (data.bye === true) teardown.push('send bye');
+            }
+            disconnect() { teardown.push('disconnect'); }
         },
         chrome: { runtime: { onMessage: { addListener(fn) { listener = fn; } },
             sendMessage: async message => { notifications.push(message); } } }
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../offscreen.js'), 'utf8'), context);
-    return { context, captures, events, notifications,
+    return { context, captures, events, handlers, notifications, teardown,
         connect: fn => { connect = fn; },
         send: request => new Promise(resolve => listener(request, {}, resolve)) };
 }
@@ -88,6 +95,43 @@ test('repeated captures do not accumulate unload handlers', async () => {
     await testApp.send(start);
     assert.equal(testApp.events.filter(type => type === 'pagehide').length, 1);
     assert.equal(testApp.events.filter(type => type === 'beforeunload').length, 1);
+});
+
+for (const event of ['stopTabCapture', 'pagehide', 'beforeunload']) {
+    test(`offscreen ${event} sends bye with the strict Ninja SDK caller contract`, async () => {
+        const testApp = app({ strictSendData: true });
+        assert.equal((await testApp.send(start)).success, true);
+        if (event === 'stopTabCapture') {
+            assert.equal((await testApp.send(stop)).success, true);
+            assert.deepEqual(testApp.teardown, ['send bye', 'disconnect', 'stop track']);
+        } else {
+            testApp.handlers.get(event)();
+            assert.deepEqual(testApp.teardown, ['send bye']);
+        }
+    });
+}
+
+test('explicit stop still disconnects and stops tracks if the bye send fails', async () => {
+    const testApp = app({ strictSendData: true, failSend: true });
+    assert.equal((await testApp.send(start)).success, true);
+    assert.equal((await testApp.send(stop)).success, true);
+    assert.deepEqual(testApp.teardown, ['disconnect', 'stop track']);
+});
+
+test('the in-page publisher bye uses the strict Ninja SDK caller contract', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../combined-vdo-scripts.js'), 'utf8');
+    const start = source.indexOf('            const sendBye = () => {');
+    const end = source.indexOf('            // Cleanup routine (idempotent)', start);
+    assert.ok(start >= 0 && end > start);
+    const sent = [];
+    const vdo = { sendData(data, target) {
+        if (target && 'allowFallback' in target) throw new TypeError('Unsupported sendData target option');
+        if (data.bye === true) sent.push('send bye');
+    } };
+    vm.runInNewContext(source.slice(start, end) + '\nsendBye();', { vdo });
+    assert.deepEqual(sent, ['send bye']);
+    // The manual-stop fallback and unload handler also use this contract.
+    assert.doesNotMatch(source.slice(start), /sendData\(\{\s*bye:\s*true\s*\},\s*\{\s*allowFallback:/);
 });
 
 function backgroundApp() {
